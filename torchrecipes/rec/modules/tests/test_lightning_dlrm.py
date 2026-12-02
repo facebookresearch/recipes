@@ -12,6 +12,7 @@ import tempfile
 import unittest
 import uuid
 from typing import List
+from unittest.mock import patch
 
 import pytorch_lightning as pl
 import torch
@@ -210,6 +211,7 @@ class TestLightningDLRM(unittest.TestCase):
 
     @classmethod
     def _test_checkpointing(cls) -> None:
+        assert not torch.cuda.is_available()
         batch_size = 32
 
         datamodule = RandomRecDataModule(
@@ -230,21 +232,24 @@ class TestLightningDLRM(unittest.TestCase):
         over_arch_layer_sizes = "8,1"
         dense_arch_layer_sizes = "8,8"
 
-        checkpoint_1 = setup_checkpointing(
-            model=LightningDLRM(
-                EmbeddingBagCollection(tables=eb_configs, device=torch.device("meta")),
-                batch_size=batch_size,
-                dense_in_features=len(DEFAULT_INT_NAMES),
-                dense_arch_layer_sizes=list(
-                    map(int, dense_arch_layer_sizes.split(","))
-                ),
-                over_arch_layer_sizes=list(map(int, over_arch_layer_sizes.split(","))),
-            ),
-            checkpoint_output_path=tempfile.mkdtemp(),
-        )
-        assert checkpoint_1 is not None
-
         with tempfile.TemporaryDirectory() as tmpdir:
+            checkpoint_1 = setup_checkpointing(
+                model=LightningDLRM(
+                    EmbeddingBagCollection(
+                        tables=eb_configs, device=torch.device("meta")
+                    ),
+                    batch_size=batch_size,
+                    dense_in_features=len(DEFAULT_INT_NAMES),
+                    dense_arch_layer_sizes=list(
+                        map(int, dense_arch_layer_sizes.split(","))
+                    ),
+                    over_arch_layer_sizes=list(
+                        map(int, over_arch_layer_sizes.split(","))
+                    ),
+                ),
+                checkpoint_output_path=os.path.join(tmpdir, "setup"),
+            )
+            assert checkpoint_1 is not None
             checkpoint_2 = ModelCheckpoint(dirpath=tmpdir, save_top_k=1)
 
             cls._assert_model_of_ckpt(
@@ -262,9 +267,11 @@ class TestLightningDLRM(unittest.TestCase):
                 checkpoint_2,
                 batch_size,
             )
+            torch.distributed.barrier()
+        torch.distributed.destroy_process_group()
 
     @skip_if_asan
-    @unittest.skip("TODO: Fix flaky test T156681074")
+    @patch.dict(os.environ, {"CUDA_VISIBLE_DEVICES": ""})
     def test_checkpointing_function(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             lc = LaunchConfig(
@@ -280,4 +287,5 @@ class TestLightningDLRM(unittest.TestCase):
                 max_restarts=0,
             )
 
-            elastic_launch(config=lc, entrypoint=self._test_checkpointing)()
+            results = elastic_launch(config=lc, entrypoint=self._test_checkpointing)()
+            self.assertEqual(set(results), {0, 1})
