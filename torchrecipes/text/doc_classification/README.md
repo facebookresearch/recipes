@@ -17,7 +17,9 @@ The XLM-RoBERTa model was proposed in [Unsupervised Cross-lingual Representation
 [Papers With Code link](https://paperswithcode.com/paper/unsupervised-cross-lingual-representation-1)
 
 ## Training
-* Train with [default config](https://github.com/facebookresearch/recipes/blob/main/torchrecipes/text/doc_classification/conf/default_config.yaml)(with XLM-R model and SST-2 dataset using CPU):
+* Train with [default config](https://github.com/facebookresearch/recipes/blob/main/torchrecipes/text/doc_classification/conf/default_config.yaml)
+  (with the tiny `xlmrbase_classifier_tiny` model, which has no pre-trained
+  checkpoint and a frozen encoder, and SST-2 dataset using CPU):
 ```
 $ python main.py
 ```
@@ -40,9 +42,12 @@ $ python main.py trainer=multi_gpu
 ```
 $ python main.py trainer=multi_gpu trainer.devices=2
 ```
-* Switch to a different model by overriding `module/model` config group.
+* Switch to the pre-trained XLM-R base model by overriding the `module/model`
+  config group together with its matching `transform` config group.
+  [xlmrbase_sst2_config.yaml](conf/xlmrbase_sst2_config.yaml) selects the same
+  pair (`--config-name=xlmrbase_sst2_config`).
 ```
-$ python main.py module/model=xlmrbase_classifier_tiny
+$ python main.py module/model=xlmrbase_classifier transform=doc_classification_transform
 ```
 * You can load a different default config file([tiny_model_full_config.yaml](https://github.com/facebookresearch/recipes/blob/main/torchrecipes/text/doc_classification/conf/tiny_model_full_config.yaml)) by specifying `--config-name`
 ```
